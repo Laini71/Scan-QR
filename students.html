@@ -1092,6 +1092,12 @@
 
 
       <div class="bulk-format-box">
+<label for="excelFile"><strong>📂 Pilih fail Excel / CSV — V3.0</strong></label>
+<input id="excelFile" type="file" accept=".xlsx,.csv" style="display:block;width:100%;margin:12px 0">
+<label for="excelSheet">Helaian:</label> <select id="excelSheet" disabled></select>
+<button type="button" class="bulk-preview-btn" id="excelPreview" disabled>Baca &amp; Pratonton</button>
+<p id="excelMessage" role="status">Fail dibaca dalam pelayar. Pilih helaian penerima yang telah disahkan sahaja.</p>
+</div><div class="bulk-format-box">
 
         <strong>
           Susunan kolum:
@@ -1445,7 +1451,8 @@ SITI NUR AISYAH	1A	1	P	180202120002"
        JAVASCRIPT
   =========================================== -->
 
-  <script src="students.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="students.js?v=3"></script>
 
 
 </body>
