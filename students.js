@@ -1995,7 +1995,7 @@ async function importBulkStudents() {
     tidak terlalu panjang.
   */
 
-  const BATCH_SIZE = 10;
+  const BATCH_SIZE = 3;
 
 
   let importedTotal = 0;
@@ -3363,3 +3363,39 @@ function escapeJs(
     );
 
 }
+// SMART Import Excel V3.0 — local workbook preview
+(function(){
+ const file=document.getElementById('excelFile'), sheet=document.getElementById('excelSheet'), btn=document.getElementById('excelPreview'), msg=document.getElementById('excelMessage'), area=document.getElementById('bulkStudentData');
+ let book=null, generation=0;
+ file.addEventListener('change', async function(){
+   const token=++generation; book=null; sheet.replaceChildren(); sheet.disabled=btn.disabled=true;
+   if(bulkImportRunning){msg.textContent='Tunggu import selesai.';return;}
+   clearBulkImport();
+   const f=file.files[0]; if(!f)return;
+   try{
+     if(!/\.(xlsx|csv)$/i.test(f.name)||f.size>5000000)throw Error('Gunakan XLSX atau CSV maksimum 5 MB.');
+     if(typeof XLSX==='undefined')throw Error('Pustaka Excel gagal dimuatkan. Cuba segar semula.');
+     const b=XLSX.read(await f.arrayBuffer(),{type:'array',raw:true}); if(token!==generation)return;
+     book=b; for(const name of b.SheetNames){const opt=document.createElement('option');opt.value=opt.textContent=name;sheet.appendChild(opt);}
+     if(b.SheetNames.includes('PSS_PENERIMA'))sheet.value='PSS_PENERIMA';
+     sheet.disabled=btn.disabled=false; msg.textContent='Pilih helaian dan tekan Baca & Pratonton.';
+   }catch(e){if(token===generation)msg.textContent=e.message;}
+ });
+ sheet.addEventListener('change',()=>{if(!bulkImportRunning)clearBulkImport();});
+ btn.addEventListener('click',function(){
+   if(!book||bulkImportRunning)return;
+   clearBulkImport();
+   try{
+     const rows=XLSX.utils.sheet_to_json(book.Sheets[sheet.value],{header:1,raw:false,defval:'',blankrows:false});
+     const hi=rows.findIndex((r,i)=>{if(i>30)return false;const m=detectBulkHeader_(r);return m.name>=0&&m.className>=0;});
+     if(hi<0)throw Error('Header NAMA dan KELAS tidak dijumpai.');
+     const map=detectBulkHeader_(rows[hi]);
+     const clean=v=>String(v??'').replace(/[\t\r\n]+/g,' ').trim();
+     const data=rows.slice(hi+1).filter(r=>r.some(v=>clean(v))).map(r=>{const s=buildBulkStudentFromHeader_(r,map);return [s.name,s.className,s.year,s.gender,'',s.notes].map(clean);});
+     if(!data.length||data.length>1000)throw Error('Helaian mesti mengandungi 1 hingga 1000 rekod.');
+     if(data.some(r=>!r[0]||!r[1]||! /^(1A|2A|3A|4A|5A|6A|6B)$/i.test(r[1])))throw Error('Ada nama kosong atau kelas tidak sah. Semak helaian dahulu.');
+     area.value=['NAMA\tKELAS\tTAHUN\tJANTINA\tNO_KP\tCATATAN',...data.map(r=>r.join('\t'))].join('\n');
+     previewBulkStudents(); msg.textContent=data.length+' rekod dibaca. ID PSS, status dan MyKid tidak disalin. Semak kelayakan sebelum import.';
+   }catch(e){msg.textContent=e.message;}
+ });
+})();
