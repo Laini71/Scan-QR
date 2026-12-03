@@ -21,6 +21,7 @@ let lastQrTime = 0;
 
 window.addEventListener('load', function () {
   checkSystem();
+  initV5();
 });
 
 
@@ -255,11 +256,14 @@ async function checkSystem() {
 
 async function startScanner() {
 
-  if (scannerRunning) {
+  if (scannerRunning || starting || processing) {
     return;
   }
 
 
+  starting = true;
+  document.getElementById("btnStart").disabled = true;
+  unlockAudio();
   hideResult();
 
 
@@ -540,11 +544,8 @@ async function startScanner() {
     }
 
 
-    showError(
-      message
-    );
-
-  }
+    showError(message);
+  } finally { starting = false; }
 
 }
 
@@ -691,149 +692,6 @@ function onScanSuccess(
 ============================================================ */
 
 function onScanFailure(error) {
-}
-
-
-/* ============================================================
-   UJIAN MANUAL
-============================================================ */
-
-function manualScan() {
-
-  const input =
-    document.getElementById(
-      'manualQr'
-    );
-
-
-  if (!input) {
-    return;
-  }
-
-
-  const qr =
-    String(
-      input.value || ''
-    ).trim();
-
-
-  if (!qr) {
-
-    showError(
-      'Sila masukkan QR ID murid.'
-    );
-
-    return;
-
-  }
-
-
-  processQr(
-    qr
-  );
-
-}
-
-
-/* ============================================================
-   PROSES QR
-============================================================ */
-
-async function processQr(
-  qrId
-) {
-
-  if (processing) {
-    return;
-  }
-
-
-  processing =
-    true;
-
-
-  hideResult();
-
-
-  const loading =
-    document.getElementById(
-      'loadingBox'
-    );
-
-
-  if (loading) {
-
-    loading.classList.remove(
-      'hidden'
-    );
-
-  }
-
-
-  try {
-
-    const result =
-      await callAppsScript({
-
-        action:
-          'scan',
-
-        qrId:
-          qrId,
-
-        teacherName:
-          'GURU SKTF',
-
-        device:
-          navigator.userAgent ||
-          'GITHUB PAGES'
-
-      });
-
-
-    console.log(
-      'SERVER RESULT:',
-      result
-    );
-
-
-    displayResult(
-      result
-    );
-
-  }
-
-  catch (error) {
-
-    console.error(
-      'SCAN SERVER ERROR:',
-      error
-    );
-
-
-    showError(
-      error.message ||
-      'Gagal menghubungi server.'
-    );
-
-  }
-
-  finally {
-
-    processing =
-      false;
-
-
-    if (loading) {
-
-      loading.classList.add(
-        'hidden'
-      );
-
-    }
-
-  }
-
 }
 
 
@@ -1039,7 +897,7 @@ function displayResult(
 
 
   setTimeout(
-    hideResult,
+    function () {},
     5000
   );
 
@@ -1113,3 +971,12 @@ function setText(
   }
 
 }
+
+let live = false, starting = false, audio = null;
+const pendingIds = new Set(['STD001','STD002','STD003','STD004','STD005','STD007','STD009','STD010','STD011','STD013','STD015','STD017']);
+function unlockAudio(){try {audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume().catch(()=>{});}catch(e){}}
+function beep(ok){try{if(!audio || audio.state!=='running')return;const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=ok?880:220;g.gain.value=.09;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.18);}catch(e){}}
+function initV5(){document.querySelectorAll('.year').forEach(e=>e.textContent=new Date().getFullYear());document.getElementById('testMode').onclick=()=>setMode(false);document.getElementById('liveMode').onclick=()=>{if(processing||starting||scannerRunning){alert('Hentikan kamera dan tunggu proses selesai dahulu.');return;}if(confirm('Aktifkan pengagihan sebenar? Imbasan akan menghantar rekod pengagihan dan boleh mengurangkan stok.'))setMode(true);};document.getElementById('theme').onclick=()=>document.body.classList.toggle('dark');}
+function setMode(value){if(processing||starting||scannerRunning){alert('Hentikan kamera dan tunggu proses selesai dahulu.');return;}live=value;lastQr='';document.getElementById('testMode').setAttribute('aria-pressed',String(!live));document.getElementById('liveMode').setAttribute('aria-pressed',String(live));setText('modeNotice',live?'AMARAN: MOD PENGAGIHAN SEBENAR — imbasan boleh mengubah stok dan rekod.':'MOD UJIAN — tiada perubahan stok atau rekod.');document.getElementById('modeNotice').classList.toggle('warning',live);setText('scanHint',live?'Imbas hanya ketika menyerahkan susu kepada penerima disahkan.':'Imbas kad untuk menyemak QR aktif.');hideResult();}
+function manualScan(){unlockAudio();const qr=document.getElementById('manualQr').value.trim();if(!qr){showError('Sila masukkan QR ID murid.');return;}processQr(qr,true);}
+async function processQr(qrId,manual=false){if(processing)return;processing=true;const actual=live&&!manual;hideResult();document.getElementById('loadingBox').classList.remove('hidden');let sent=false;try{const data=await callAppsScript({action:'students'});if(!data||!data.success||!Array.isArray(data.students))throw Error('Senarai murid tidak dapat disahkan.');const matches=data.students.filter(s=>String(s.qrId||'')===qrId);if(matches.length!==1)throw Error(matches.length?'QR bertindih. Rujuk pentadbir.':'QR tidak dijumpai dalam senarai murid aktif.');const student=matches[0];if(!student.studentId)throw Error('ID murid tidak lengkap.');const pending=pendingIds.has(String(student.studentId).trim().toUpperCase());if(actual){if(pending)throw Error('Kelayakan PSS masih menunggu pengesahan. Pengagihan disekat pada paparan ini.');sent=true;const result=await callAppsScript({action:'scan',qrId,teacherName:'GURU SKTF',device:navigator.userAgent||'GITHUB PAGES'});displayResult(result);beep(result&&result.status==='SUCCESS');}else{const box=document.getElementById('resultBox');box.className='result result-test';setText('resultIcon','🧪');setText('resultTitle','QR AKTIF — UJIAN SAHAJA');setText('studentName',student.name);setText('studentClass','Kelas: '+student.className);setText('resultTime','ID: '+student.studentId);setText('resultMessage',pending?'Kelayakan PSS belum disahkan. Tiada rekod atau stok diubah.':'QR sepadan dengan senarai aktif. Tiada rekod atau stok diubah. Kelayakan dan stok sebenar tidak diuji.');beep(true);}}catch(e){showError(sent?'Status pengagihan tidak pasti. Semak Rekod dan Stok sebelum mengimbas semula.':e.message);beep(false);}finally{processing=false;document.getElementById('loadingBox').classList.add('hidden');}}
